@@ -53,6 +53,14 @@ export const messageAPI = {
   sendMessage: (data) => api.post('/messages', data)
 }
 
+export const notificationAPI = {
+  getNotifications: () => api.get('/notifications'),
+  getNotificationSettings: () => api.get('/notifications/settings'),
+  updateNotificationSettings: (data) => api.put('/notifications/settings', data),
+  markAsRead: (id) => api.put(`/notifications/${id}/read`),
+  markAllAsRead: (type) => api.put('/notifications/read-all', { type })
+}
+
 export const exchangeAPI = {
   getExchanges: () => api.get('/exchanges'),
   createExchange: (data) => api.post('/exchanges', data),

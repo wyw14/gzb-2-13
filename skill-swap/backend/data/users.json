@@ -41,6 +41,60 @@
       "onlinePreference": "both"
     },
     "skillTree": [],
-    "createdAt": "2026-06-04T07:32:50.596Z"
+    "createdAt": "2026-06-04T07:32:50.596Z",
+    "notificationSettings": {
+      "exchangeRequest": false,
+      "progress": true,
+      "review": true
+    }
+  },
+  {
+    "id": "a2df3a8d-cc88-446b-9890-cd448e45708d",
+    "username": "userA",
+    "email": "usera@test.com",
+    "password": "$2a$10$2mmVCKwKlopNKkcn/.zVCeFFq97qYA2bsPgPXgiSKlVg9lkd9ce/e",
+    "avatar": "https://api.dicebear.com/7.x/avataaars/svg?seed=userA",
+    "bio": "",
+    "rating": 5,
+    "reviewCount": 0,
+    "exchangeCount": 0,
+    "skillPoints": 0,
+    "preferences": {
+      "location": {
+        "city": "",
+        "province": ""
+      },
+      "time": [],
+      "onlinePreference": "both"
+    },
+    "skillTree": [],
+    "createdAt": "2026-06-10T19:00:03.453Z"
+  },
+  {
+    "id": "d35e1f2c-8521-46c6-a456-17ede4859853",
+    "username": "userB",
+    "email": "userb@test.com",
+    "password": "$2a$10$QNDllEbefgY9X/iC68tHLOmp9eGbl0SH/iWr9a9bLkmauDG8VJhxK",
+    "avatar": "https://api.dicebear.com/7.x/avataaars/svg?seed=userB",
+    "bio": "",
+    "rating": 5,
+    "reviewCount": 0,
+    "exchangeCount": 0,
+    "skillPoints": 0,
+    "preferences": {
+      "location": {
+        "city": "",
+        "province": ""
+      },
+      "time": [],
+      "onlinePreference": "both"
+    },
+    "skillTree": [],
+    "createdAt": "2026-06-10T19:00:03.556Z",
+    "notificationSettings": {
+      "exchangeRequest": false,
+      "progress": true,
+      "review": true
+    }
   }
 ]

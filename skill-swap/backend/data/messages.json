@@ -1,1 +1,25 @@
-[]
+[
+  {
+    "id": "53f3f177-2343-42ca-be39-1deb61e57b63",
+    "senderId": "system",
+    "receiverId": "d35e1f2c-8521-46c6-a456-17ede4859853",
+    "content": "userA向你发起了技能交换请求",
+    "type": "exchange_request",
+    "relatedId": "69897851-d7d1-47e0-91d3-2ed05b4ad849",
+    "relatedData": {
+      "initiatorId": "a2df3a8d-cc88-446b-9890-cd448e45708d",
+      "initiatorName": "userA",
+      "initiatorAvatar": "https://api.dicebear.com/7.x/avataaars/svg?seed=userA",
+      "skills": {
+        "teach": [
+          "Python"
+        ],
+        "learn": [
+          "JavaScript"
+        ]
+      }
+    },
+    "read": false,
+    "createdAt": "2026-06-10T19:00:03.564Z"
+  }
+]

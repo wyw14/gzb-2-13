@@ -58,32 +58,65 @@
     </div>
 
     <el-dialog v-model="showEditDialog" title="编辑个人资料" width="500px">
-      <el-form :model="editForm" label-position="top">
-        <el-form-item label="个人简介">
-          <el-input v-model="editForm.bio" type="textarea" :rows="3" placeholder="介绍一下自己..." maxlength="200" show-word-limit />
-        </el-form-item>
-        <el-form-item label="所在城市">
-          <el-input v-model="editForm.city" placeholder="城市" />
-        </el-form-item>
-        <el-form-item label="省份">
-          <el-input v-model="editForm.province" placeholder="省份" />
-        </el-form-item>
-        <el-form-item label="可用时间">
-          <el-checkbox-group v-model="editForm.availableTime">
-            <el-checkbox value="工作日白天">工作日白天</el-checkbox>
-            <el-checkbox value="工作日晚上">工作日晚上</el-checkbox>
-            <el-checkbox value="周末白天">周末白天</el-checkbox>
-            <el-checkbox value="周末晚上">周末晚上</el-checkbox>
-          </el-checkbox-group>
-        </el-form-item>
-        <el-form-item label="偏好学习方式">
-          <el-radio-group v-model="editForm.onlinePreference">
-            <el-radio value="online">线上</el-radio>
-            <el-radio value="offline">线下</el-radio>
-            <el-radio value="both">都可以</el-radio>
-          </el-radio-group>
-        </el-form-item>
-      </el-form>
+      <el-tabs v-model="editTab">
+        <el-tab-pane label="基本资料" name="basic">
+          <el-form :model="editForm" label-position="top">
+            <el-form-item label="个人简介">
+              <el-input v-model="editForm.bio" type="textarea" :rows="3" placeholder="介绍一下自己..." maxlength="200" show-word-limit />
+            </el-form-item>
+            <el-form-item label="所在城市">
+              <el-input v-model="editForm.city" placeholder="城市" />
+            </el-form-item>
+            <el-form-item label="省份">
+              <el-input v-model="editForm.province" placeholder="省份" />
+            </el-form-item>
+            <el-form-item label="可用时间">
+              <el-checkbox-group v-model="editForm.availableTime">
+                <el-checkbox value="工作日白天">工作日白天</el-checkbox>
+                <el-checkbox value="工作日晚上">工作日晚上</el-checkbox>
+                <el-checkbox value="周末白天">周末白天</el-checkbox>
+                <el-checkbox value="周末晚上">周末晚上</el-checkbox>
+              </el-checkbox-group>
+            </el-form-item>
+            <el-form-item label="偏好学习方式">
+              <el-radio-group v-model="editForm.onlinePreference">
+                <el-radio value="online">线上</el-radio>
+                <el-radio value="offline">线下</el-radio>
+                <el-radio value="both">都可以</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-form>
+        </el-tab-pane>
+        <el-tab-pane label="通知设置" name="notification">
+          <el-form label-position="top">
+            <el-form-item label="消息通知">
+              <div class="notification-settings">
+                <div class="notification-setting-item">
+                  <div class="setting-info">
+                    <span class="setting-label">交换请求提醒</span>
+                    <span class="setting-desc">收到新的交换请求时通知</span>
+                  </div>
+                  <el-switch v-model="notificationSettings.exchangeRequest" />
+                </div>
+                <div class="notification-setting-item">
+                  <div class="setting-info">
+                    <span class="setting-label">进度提醒</span>
+                    <span class="setting-desc">交换进度更新时通知</span>
+                  </div>
+                  <el-switch v-model="notificationSettings.progress" />
+                </div>
+                <div class="notification-setting-item">
+                  <div class="setting-info">
+                    <span class="setting-label">评价提醒</span>
+                    <span class="setting-desc">收到新的评价时通知</span>
+                  </div>
+                  <el-switch v-model="notificationSettings.review" />
+                </div>
+              </div>
+            </el-form-item>
+          </el-form>
+        </el-tab-pane>
+      </el-tabs>
       <template #footer>
         <el-button @click="showEditDialog = false">取消</el-button>
         <el-button type="primary" @click="saveProfile" :loading="saving">保存</el-button>
@@ -95,7 +128,7 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import { useUserStore } from '../stores/user'
-import { skillAPI, reviewAPI } from '../api'
+import { skillAPI, reviewAPI, notificationAPI } from '../api'
 import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
 import { Edit } from '@element-plus/icons-vue'
@@ -106,12 +139,18 @@ const reviews = ref([])
 const skillTab = ref('teach')
 const showEditDialog = ref(false)
 const saving = ref(false)
+const editTab = ref('basic')
 const editForm = ref({
   bio: '',
   city: '',
   province: '',
   availableTime: [],
   onlinePreference: 'both'
+})
+const notificationSettings = ref({
+  exchangeRequest: true,
+  progress: true,
+  review: true
 })
 
 const filteredSkills = computed(() =>
@@ -121,8 +160,16 @@ const filteredSkills = computed(() =>
 onMounted(async () => {
   await loadMySkills()
   await loadReviews()
+  await loadNotificationSettings()
   initEditForm()
 })
+
+async function loadNotificationSettings() {
+  try {
+    const res = await notificationAPI.getNotificationSettings()
+    notificationSettings.value = res.data
+  } catch (e) {}
+}
 
 function initEditForm() {
   const prefs = userStore.user?.preferences || {}
@@ -150,17 +197,20 @@ async function loadReviews() {
 async function saveProfile() {
   try {
     saving.value = true
-    await userStore.updateProfile({
-      bio: editForm.value.bio,
-      preferences: {
-        location: {
-          city: editForm.value.city,
-          province: editForm.value.province
-        },
-        time: editForm.value.availableTime,
-        onlinePreference: editForm.value.onlinePreference
-      }
-    })
+    await Promise.all([
+      userStore.updateProfile({
+        bio: editForm.value.bio,
+        preferences: {
+          location: {
+            city: editForm.value.city,
+            province: editForm.value.province
+          },
+          time: editForm.value.availableTime,
+          onlinePreference: editForm.value.onlinePreference
+        }
+      }),
+      notificationAPI.updateNotificationSettings(notificationSettings.value)
+    ])
     ElMessage.success('保存成功')
     showEditDialog.value = false
   } catch (e) {
@@ -327,5 +377,37 @@ function formatTime(time) {
   color: #666;
   line-height: 1.6;
   margin: 0;
+}
+
+.notification-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.notification-setting-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  background: #fafafa;
+  border-radius: 8px;
+}
+
+.setting-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.setting-label {
+  font-weight: 600;
+  color: #333;
+  font-size: 14px;
+}
+
+.setting-desc {
+  font-size: 12px;
+  color: #999;
 }
 </style>

@@ -241,12 +241,174 @@ app.post('/api/messages', authMiddleware, (req, res) => {
     senderId: req.user.id,
     receiverId: req.body.receiverId,
     content: req.body.content,
+    type: 'chat',
     read: false,
     createdAt: new Date().toISOString()
   };
   messages.push(newMessage);
   writeJson('messages.json', messages);
   res.json(newMessage);
+});
+
+function createNotification(userId, type, content, relatedId = null, relatedData = {}) {
+  const users = readJson('users.json');
+  const user = users.find(u => u.id === userId);
+  
+  const settings = user?.notificationSettings || {
+    exchangeRequest: true,
+    progress: true,
+    review: true
+  };
+  
+  let enabled = true;
+  if (type === 'exchange_request' && !settings.exchangeRequest) enabled = false;
+  if (type === 'progress' && !settings.progress) enabled = false;
+  if (type === 'review' && !settings.review) enabled = false;
+  
+  if (!enabled) return null;
+  
+  const messages = readJson('messages.json');
+  const notification = {
+    id: uuidv4(),
+    senderId: 'system',
+    receiverId: userId,
+    content,
+    type,
+    relatedId,
+    relatedData,
+    read: false,
+    createdAt: new Date().toISOString()
+  };
+  messages.push(notification);
+  writeJson('messages.json', messages);
+  return notification;
+}
+
+app.get('/api/notifications/settings', authMiddleware, (req, res) => {
+  const users = readJson('users.json');
+  const user = users.find(u => u.id === req.user.id);
+  if (!user) {
+    return res.status(404).json({ error: '用户不存在' });
+  }
+  
+  const settings = user.notificationSettings || {
+    exchangeRequest: true,
+    progress: true,
+    review: true
+  };
+  res.json(settings);
+});
+
+app.put('/api/notifications/settings', authMiddleware, (req, res) => {
+  const users = readJson('users.json');
+  const userIndex = users.findIndex(u => u.id === req.user.id);
+  if (userIndex === -1) {
+    return res.status(404).json({ error: '用户不存在' });
+  }
+  
+  users[userIndex].notificationSettings = {
+    exchangeRequest: req.body.exchangeRequest !== false,
+    progress: req.body.progress !== false,
+    review: req.body.review !== false
+  };
+  writeJson('users.json', users);
+  
+  res.json(users[userIndex].notificationSettings);
+});
+
+app.get('/api/notifications', authMiddleware, (req, res) => {
+  const messages = readJson('messages.json');
+  const myId = req.user.id;
+  
+  const myNotifications = messages.filter(m => m.receiverId === myId && m.type && m.type !== 'chat');
+  const myChats = messages.filter(m => m.receiverId === myId && (!m.type || m.type === 'chat'));
+  
+  const grouped = {
+    chat: [],
+    exchange_request: [],
+    progress: [],
+    review: []
+  };
+  
+  const userMessages = {};
+  myChats.forEach(m => {
+    const otherId = m.senderId === myId ? m.receiverId : m.senderId;
+    if (!userMessages[otherId]) {
+      userMessages[otherId] = [];
+    }
+    userMessages[otherId].push(m);
+  });
+  
+  const users = readJson('users.json');
+  grouped.chat = Object.entries(userMessages).map(([userId, msgs]) => {
+    const user = users.find(u => u.id === userId);
+    const lastMsg = msgs[msgs.length - 1];
+    const unreadCount = msgs.filter(m => m.receiverId === myId && !m.read).length;
+    return {
+      userId,
+      username: user?.username || '未知用户',
+      avatar: user?.avatar,
+      lastMessage: lastMsg.content,
+      lastMessageTime: lastMsg.createdAt,
+      unreadCount
+    };
+  }).sort((a, b) => new Date(b.lastMessageTime) - new Date(a.lastMessageTime));
+  
+  grouped.exchange_request = myNotifications
+    .filter(m => m.type === 'exchange_request')
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  
+  grouped.progress = myNotifications
+    .filter(m => m.type === 'progress')
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  
+  grouped.review = myNotifications
+    .filter(m => m.type === 'review')
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  
+  const unreadCounts = {
+    chat: grouped.chat.reduce((sum, c) => sum + c.unreadCount, 0),
+    exchange_request: grouped.exchange_request.filter(m => !m.read).length,
+    progress: grouped.progress.filter(m => !m.read).length,
+    review: grouped.review.filter(m => !m.read).length
+  };
+  
+  res.json({ grouped, unreadCounts });
+});
+
+app.put('/api/notifications/:id/read', authMiddleware, (req, res) => {
+  const messages = readJson('messages.json');
+  const index = messages.findIndex(m => m.id === req.params.id);
+  if (index === -1) {
+    return res.status(404).json({ error: '通知不存在' });
+  }
+  
+  if (messages[index].receiverId !== req.user.id) {
+    return res.status(403).json({ error: '无权限操作' });
+  }
+  
+  messages[index].read = true;
+  writeJson('messages.json', messages);
+  res.json(messages[index]);
+});
+
+app.put('/api/notifications/read-all', authMiddleware, (req, res) => {
+  const { type } = req.body;
+  const messages = readJson('messages.json');
+  const myId = req.user.id;
+  
+  messages.forEach(m => {
+    if (m.receiverId === myId) {
+      if (type && m.type === type) {
+        m.read = true;
+      } else if (!type) {
+        m.read = true;
+      }
+    }
+  });
+  
+  writeJson('messages.json', messages);
+  res.json({ success: true });
 });
 
 app.get('/api/conversations', authMiddleware, (req, res) => {
@@ -292,6 +454,9 @@ app.post('/api/exchanges', authMiddleware, (req, res) => {
     return res.status(400).json({ error: '不能和自己发起交换' });
   }
 
+  const users = readJson('users.json');
+  const initiator = users.find(u => u.id === req.user.id);
+  
   const exchanges = readJson('exchanges.json');
   const newExchange = {
     id: uuidv4(),
@@ -304,6 +469,20 @@ app.post('/api/exchanges', authMiddleware, (req, res) => {
   };
   exchanges.push(newExchange);
   writeJson('exchanges.json', exchanges);
+  
+  createNotification(
+    partnerId,
+    'exchange_request',
+    `${initiator?.username || '有人'}向你发起了技能交换请求`,
+    newExchange.id,
+    {
+      initiatorId: req.user.id,
+      initiatorName: initiator?.username,
+      initiatorAvatar: initiator?.avatar,
+      skills: skills
+    }
+  );
+  
   res.json(newExchange);
 });
 
@@ -315,8 +494,25 @@ app.put('/api/exchanges/:id/confirm', authMiddleware, (req, res) => {
   }
 
   const exchange = exchanges[index];
+  const users = readJson('users.json');
+  const confirmer = users.find(u => u.id === req.user.id);
+  
   if (!exchange.confirmedBy.includes(req.user.id)) {
     exchange.confirmedBy.push(req.user.id);
+    
+    const otherUserId = exchange.initiatorId === req.user.id ? exchange.partnerId : exchange.initiatorId;
+    createNotification(
+      otherUserId,
+      'progress',
+      `${confirmer?.username || '对方'}已确认交换，当前进度 ${exchange.confirmedBy.length}/2`,
+      exchange.id,
+      {
+        confirmerId: req.user.id,
+        confirmerName: confirmer?.username,
+        confirmerAvatar: confirmer?.avatar,
+        confirmedCount: exchange.confirmedBy.length
+      }
+    );
   }
 
   if (exchange.confirmedBy.length >= 2) {
@@ -332,6 +528,16 @@ app.put('/api/exchanges/:id/confirm', authMiddleware, (req, res) => {
       }
     });
     writeJson('users.json', users);
+    
+    [exchange.initiatorId, exchange.partnerId].forEach(userId => {
+      createNotification(
+        userId,
+        'progress',
+        '🎉 交换已完成！获得50技能点，记得去评价对方哦',
+        exchange.id,
+        { completed: true }
+      );
+    });
   }
 
   exchanges[index] = exchange;
@@ -370,6 +576,7 @@ app.post('/api/reviews', authMiddleware, (req, res) => {
     return res.status(400).json({ error: '已评价过此交换' });
   }
 
+  const reviewer = users.find(u => u.id === req.user.id);
   const newReview = {
     id: uuidv4(),
     exchangeId: req.body.exchangeId,
@@ -391,6 +598,20 @@ app.post('/api/reviews', authMiddleware, (req, res) => {
     users[targetIndex].reviewCount = userReviews.length;
     writeJson('users.json', users);
   }
+  
+  createNotification(
+    targetUserId,
+    'review',
+    `${reviewer?.username || '有人'}评价了你，评分 ${req.body.rating} 星`,
+    exchangeId,
+    {
+      reviewerId: req.user.id,
+      reviewerName: reviewer?.username,
+      reviewerAvatar: reviewer?.avatar,
+      rating: req.body.rating,
+      comment: req.body.comment
+    }
+  );
 
   res.json(newReview);
 });
